@@ -46,7 +46,7 @@ async def start_simulation(req: SimulationRequest):
 async def analyze_simulation(req: TranscriptRequest):
     meta_agent = MetaAgent()
     profiles = []
-    # Identify unique students from transcript
+    # Identify unique Students from transcript
     student_names = set(turn.author for turn in req.transcript if turn.role == "Student")
     transcript_dicts = [{"author": t.author, "role": t.role, "content": t.content} for t in req.transcript]
     
