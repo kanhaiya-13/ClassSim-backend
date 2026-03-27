@@ -4,6 +4,7 @@ from pydantic import BaseModel
 from typing import List
 import os
 from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException
 
 load_dotenv()
 
@@ -38,28 +39,40 @@ from simulation import SimulationOrchestrator
 
 @app.post("/api/simulation/start", response_model=List[ChatMessage])
 async def start_simulation(req: SimulationRequest):
-    orchestrator = SimulationOrchestrator(scenario=req.scenario)
-    transcript = orchestrator.run_simulation()
-    return transcript
+    try:
+        orchestrator = SimulationOrchestrator(scenario=req.scenario)
+        transcript = orchestrator.run_simulation()
+        return transcript
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/simulation/analyze", response_model=List[BehavioralProfile])
 async def analyze_simulation(req: TranscriptRequest):
-    meta_agent = MetaAgent()
-    profiles = []
-    # Identify unique Students from transcript
-    student_names = set(turn.author for turn in req.transcript if turn.role == "Student")
-    transcript_dicts = [{"author": t.author, "role": t.role, "content": t.content} for t in req.transcript]
-    
-    for name in student_names:
-        result = meta_agent.analyze_student(name, transcript_dicts)
-        profiles.append(
-            BehavioralProfile(
-                name=result.name,
-                traits=result.traits,
-                problem_statement=result.problem_statement
-            )
-        )
-    return profiles
+    try:
+        meta_agent = MetaAgent()
+        profiles = []
+        student_names = set(turn.author for turn in req.transcript if turn.role == "Student")
+        transcript_dicts = [{"author": t.author, "role": t.role, "content": t.content} for t in req.transcript]
+        
+        for name in student_names:
+            try:
+                result = meta_agent.analyze_student(name, transcript_dicts)
+                profiles.append(BehavioralProfile(
+                    name=result.name,
+                    traits=result.traits,
+                    problem_statement=result.problem_statement
+                ))
+            except Exception as e:
+                # One student failing doesn't abort the rest
+                profiles.append(BehavioralProfile(
+                    name=name,
+                    traits=[f"Analysis unavailable: {type(e).__name__}"],
+                    problem_statement="Could not generate problem statement due to an API error."
+                ))
+        
+        return profiles
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 if __name__ == "__main__":
     import uvicorn
